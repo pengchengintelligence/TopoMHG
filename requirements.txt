@@ -1,0 +1,7 @@
+numpy>=2.0,<3
+scipy>=1.13,<2
+pandas>=2.2,<3
+scikit-learn>=1.6,<1.10
+torch>=2.6,<3
+ripser>=0.6.10,<0.7
+threadpoolctl>=3.5
