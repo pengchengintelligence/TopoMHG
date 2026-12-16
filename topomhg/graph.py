@@ -286,7 +286,7 @@ class _Network(nn.Module):
             scores.append(head(features))
         gates = torch.cat(scores, dim=1).softmax(dim=1)
         fused = (candidates * gates.unsqueeze(-1)).sum(dim=1)
-        return self.classifier(fused), loss, gates, encoded, refined, fused
+        return self.classifier(fused), loss
 
 
 def _inputs(X, mask):
@@ -334,7 +334,7 @@ class GraphBranch:
         optimizer = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-3)
         for _ in range(60):
             optimizer.zero_grad(set_to_none=True)
-            logits, reconstruction, *_ = model(train, observed)
+            logits, reconstruction = model(train, observed)
             loss = F.cross_entropy(logits, targets) + 0.05 * reconstruction
             if not torch.isfinite(loss):
                 raise FloatingPointError("Nonfinite hypergraph loss.")
@@ -346,7 +346,7 @@ class GraphBranch:
         return self
 
     @torch.inference_mode()
-    def _infer(self, X, mask, diagnostics):
+    def predict(self, X, mask):
         if not hasattr(self, "model"):
             raise RuntimeError("Fit the hypergraph branch before inference.")
         X, mask = _inputs(X, mask)
@@ -354,26 +354,10 @@ class GraphBranch:
             raise ValueError("Query features must match the training features.")
         valid = mask.any(axis=1)
         n = len(mask)
-        output = {"probabilities": np.broadcast_to(self.prior, (n, len(self.prior))).copy()}
-        if diagnostics:
-            output["gates"] = np.zeros((n, 3), dtype=np.float32)
-            output["encoded"] = np.zeros((n, 3, HIDDEN), dtype=np.float32)
-            output["refined"] = np.zeros((n, 3, HIDDEN), dtype=np.float32)
-            output["fused"] = np.zeros((n, HIDDEN), dtype=np.float32)
+        probabilities = np.broadcast_to(self.prior, (n, len(self.prior))).copy()
         if valid.any():
             views = [torch.as_tensor(x[valid], device=self.device) for x in X]
             observed = torch.as_tensor(mask[valid], device=self.device)
-            logits, _, gates, encoded, refined, fused = self.model(views, observed)
-            output["probabilities"][valid] = logits.softmax(dim=-1).cpu().numpy()
-            if diagnostics:
-                output["gates"][valid] = gates.cpu().numpy()
-                output["encoded"][valid] = encoded.cpu().numpy()
-                output["refined"][valid] = refined.cpu().numpy()
-                output["fused"][valid] = fused.cpu().numpy()
-        return output
-
-    def predict(self, X, mask):
-        return self._infer(X, mask, False)["probabilities"]
-
-    def explain(self, X, mask):
-        return self._infer(X, mask, True)
+            logits, _ = self.model(views, observed)
+            probabilities[valid] = logits.softmax(dim=-1).cpu().numpy()
+        return probabilities
