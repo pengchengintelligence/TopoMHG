@@ -95,14 +95,3 @@ probabilities = model.predict_proba(Q, mask)
 ```
 
 The API returns the raw convex mixture. Each input contains three matrices in mRNA, DNAm, miRNA order and a Boolean availability mask with three columns. The benchmark adds the optional cohort-specific calibration step.
-
-## Interpretation
-
-```bash
-python -m topomhg.interpret --data DATA --cohort ROSMAP --out runs/interpret/ROSMAP
-python -m topomhg.annotate --importance runs/interpret/ROSMAP/importance.csv --mapping features.csv --go GO_Biological_Process_2023.gmt --kegg KEGG_2021_Human.gmt --out runs/interpret/ROSMAP
-```
-
-Single-scale refits produce measured and reconstructed gate shares, training hyperedge purity and held-out silhouette coefficients. Direct-branch importance is the change in out-of-fold Brier score after feature permutation among fully observed training records.
-
-For gene annotation, supply a CSV with `cohort,assay,column,gene` and local [Enrichr](https://maayanlab.cloud/Enrichr/#libraries) GMT libraries. Use `mRNA` or `DNAm` and zero-based column indices within the original assay. Each cohort and assay defines a background of distinct mapped genes. For each gene, a matched term containing K of N background genes has single-gene probability K/N. Benjamini–Hochberg correction is applied over matched terms for that gene within its assay and library. The outputs include all matches and the subset with within-gene q below 0.05.
